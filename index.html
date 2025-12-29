@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arnav</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+html,body{
+    margin:0;
+    height:100%;
+    overflow:hidden;
+    background:#030009;
+    font-family:'Orbitron',sans-serif;
+    cursor:none;
+}
+
+/* ===== COSMIC BACKGROUND ===== */
+.bg{
+    position:fixed;
+    inset:0;
+    background:
+        radial-gradient(circle at 25% 25%, #3a0b6d, transparent 60%),
+        radial-gradient(circle at 75% 75%, #160028, transparent 60%),
+        radial-gradient(circle at 50% 50%, #080012, transparent 70%),
+        #030009;
+    animation:bgShift 18s ease-in-out infinite;
+    z-index:-5;
+}
+@keyframes bgShift{
+    0%{filter:hue-rotate(0deg)}
+    50%{filter:hue-rotate(20deg)}
+    100%{filter:hue-rotate(0deg)}
+}
+
+canvas{
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+}
+
+/* ===== BRAND TEXT ===== */
+.branding{
+    position:absolute;
+    bottom:60px;
+    left:60px;
+    font-size:2.7rem;
+    letter-spacing:.8rem;
+    text-transform:uppercase;
+    cursor:pointer;
+    background:linear-gradient(90deg,#f8f4ff,#caa8ff);
+    -webkit-background-clip:text;
+    -webkit-text-fill-color:transparent;
+    text-shadow:0 0 25px rgba(180,100,255,.45);
+    transition:all .5s cubic-bezier(.23,1,.32,1);
+}
+.branding:hover{
+    letter-spacing:1.1rem;
+    transform:translateY(-8px) scale(1.07);
+    text-shadow:
+        0 0 30px rgba(210,150,255,.9),
+        0 0 100px rgba(160,80,255,.9);
+}
+
+/* ===== SPACESHIP CURSOR ===== */
+#ship{
+    position:fixed;
+    width:22px;
+    height:22px;
+    pointer-events:none;
+    transform:translate(-50%,-50%);
+    z-index:1000;
+}
+#ship svg{
+    fill:white;
+    filter:drop-shadow(0 0 18px rgba(200,160,255,1));
+}
+
+/* ===== CLICK DOT ===== */
+.click-dot{
+    position:fixed;
+    width:6px;
+    height:6px;
+    border-radius:50%;
+    background:white;
+    transform:translate(-50%,-50%);
+    animation:dot .6s ease-out forwards;
+}
+@keyframes dot{
+    from{opacity:1;transform:translate(-50%,-50%) scale(1)}
+    to{opacity:0;transform:translate(-50%,-50%) scale(4)}
+}
+</style>
+</head>
+<body>
+
+<div class="bg"></div>
+<canvas id="stars"></canvas>
+<canvas id="trail"></canvas>
+
+<div class="branding">Arnav</div>
+
+<div id="ship">
+<svg viewBox="0 0 24 24">
+    <path d="M12 2L15 10L12 8L9 10Z"/>
+    <path d="M9 12L12 22L15 12L12 14Z"/>
+</svg>
+</div>
+
+<!-- BACKGROUND MUSIC -->
+<audio id="bg-music" loop>
+    <source src="https://cdn.pixabay.com/download/audio/2022/10/25/audio_946b6bfa64.mp3" type="audio/mpeg">
+</audio>
+
+<script>
+/* ===== AUDIO + BEAT SYNC ===== */
+const audio = document.getElementById("bg-music");
+let audioCtx, analyser, dataArray, beatLevel = 0;
+
+document.addEventListener("click", () => {
+    if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const source = audioCtx.createMediaElementSource(audio);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        dataArray = new Uint8Array(analyser.frequencyBinCount);
+        source.connect(analyser);
+        analyser.connect(audioCtx.destination);
+        audio.play();
+    }
+}, { once:true });
+
+/* ===== CANVAS SETUP ===== */
+const starsC=document.getElementById("stars");
+const trailC=document.getElementById("trail");
+const sctx=starsC.getContext("2d");
+const tctx=trailC.getContext("2d");
+
+function resize(){
+    starsC.width=trailC.width=innerWidth;
+    starsC.height=trailC.height=innerHeight;
+}
+addEventListener("resize",resize);resize();
+
+/* ===== STARFIELD ===== */
+const stars=[...Array(380)].map(()=>({
+    x:Math.random()*innerWidth,
+    y:Math.random()*innerHeight,
+    r:Math.random()*1.6,
+    s:Math.random()*.6+.15
+}));
+
+/* ===== FALLING STAR ===== */
+let star,trail=[];
+function resetStar(){
+    trail=[];
+    return{
+        x:-300,
+        y:Math.random()*innerHeight*.4,
+        vx:16+Math.random()*6,
+        vy:12+Math.random()*4
+    };
+}
+star=resetStar();
+
+function draw(){
+    sctx.clearRect(0,0,starsC.width,starsC.height);
+    tctx.clearRect(0,0,trailC.width,trailC.height);
+
+    /* Beat detection */
+    if(analyser){
+        analyser.getByteFrequencyData(dataArray);
+        beatLevel = dataArray.slice(0,10).reduce((a,b)=>a+b,0)/10;
+    }
+
+    /* Stars with beat pulse */
+    stars.forEach(st=>{
+        st.y+=st.s;
+        if(st.y>innerHeight)st.y=0;
+
+        const pulse = 1 + beatLevel/180;
+        sctx.globalAlpha = 0.5 + beatLevel/500;
+        sctx.beginPath();
+        sctx.arc(st.x,st.y,st.r*pulse,0,Math.PI*2);
+        sctx.fillStyle="#fff";
+        sctx.fill();
+    });
+
+    /* Purple trail */
+    trail.push({x:star.x,y:star.y});
+    if(trail.length>45)trail.shift();
+
+    trail.forEach((p,i)=>{
+        const a=i/trail.length;
+        tctx.strokeStyle=`rgba(200,140,255,${a})`;
+        tctx.lineWidth=2.5;
+        tctx.beginPath();
+        tctx.moveTo(p.x,p.y);
+        tctx.lineTo(p.x-26,p.y-18);
+        tctx.stroke();
+    });
+
+    star.x+=star.vx;
+    star.y+=star.vy;
+
+    if(star.x>innerWidth+300||star.y>innerHeight+300){
+        setTimeout(()=>star=resetStar(),400+Math.random()*1000);
+    }
+
+    requestAnimationFrame(draw);
+}
+draw();
+
+/* ===== CURSOR ===== */
+const ship=document.getElementById("ship");
+let lx=0;
+addEventListener("mousemove",e=>{
+    ship.style.left=e.clientX+"px";
+    ship.style.top=e.clientY+"px";
+    ship.style.transform=
+        `translate(-50%,-50%) rotate(${(e.clientX-lx)*.6}deg)`;
+    lx=e.clientX;
+});
+
+/* ===== CLICK DOT ===== */
+addEventListener("click",e=>{
+    const d=document.createElement("div");
+    d.className="click-dot";
+    d.style.left=e.clientX+"px";
+    d.style.top=e.clientY+"px";
+    document.body.appendChild(d);
+    setTimeout(()=>d.remove(),600);
+});
+
+/* ===== PARALLAX ===== */
+addEventListener("mousemove",e=>{
+    const x=(e.clientX/innerWidth-.5)*18;
+    const y=(e.clientY/innerHeight-.5)*18;
+    starsC.style.transform=`translate(${x}px,${y}px)`;
+});
+</script>
+
+</body>
+</html>
